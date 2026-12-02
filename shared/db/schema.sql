@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS identity (
-    public_key TEXT PRIMARY KEY,
+    nostr_public_key TEXT PRIMARY KEY,
     username TEXT NOT NULL DEFAULT 'anonymous',
     encrypted_private_key BLOB NOT NULL,
     nonce BLOB NOT NULL
