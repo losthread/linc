@@ -1,3 +1,7 @@
+// File: shared/identity/identity.go
+// Description: Manages the user's persistent Nostr identity and local profile.
+// Author: Parth Naik
+//
 // Package identity manages the user's persistent Nostr identity and local profile.
 package identity
 
@@ -27,106 +31,7 @@ type backup struct {
 	Nonce               []byte `json:"nonce"`
 }
 
-// Migrate replaces the obsolete Ed25519/peer-ID schema with one Nostr identity.
-// Existing usernames survive; incompatible legacy cryptographic identities do not.
-func Migrate(db *sql.DB, keyPath string) error {
-	columns, err := tableColumns(db, "identity")
-	if err != nil {
-		return err
-	}
-	if !columns["peer_id"] && columns["public_key"] {
-		return nil
-	}
-
-	username := "anonymous"
-	if columns["username"] {
-		var stored string
-		if err := db.QueryRow(`SELECT username FROM identity LIMIT 1`).Scan(&stored); err == nil && strings.TrimSpace(stored) != "" {
-			username = strings.TrimSpace(stored)
-		} else if err != nil && err != sql.ErrNoRows {
-			return err
-		}
-	}
-	// Legacy key material was committed historically; rotate the AES key with the identity.
-	oldKey, oldKeyErr := os.ReadFile(keyPath)
-	if oldKeyErr != nil && !os.IsNotExist(oldKeyErr) {
-		return oldKeyErr
-	}
-	key, err := generateAESKey()
-	if err != nil {
-		return err
-	}
-	privateKey := nostr.GeneratePrivateKey()
-	publicKey, err := nostr.GetPublicKey(privateKey)
-	if err != nil {
-		return err
-	}
-	ciphertext, nonce, err := encryptPrivateKey(key, privateKey)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(keyPath), 0o700); err != nil {
-		return err
-	}
-	if err := os.WriteFile(keyPath, key, 0o600); err != nil {
-		return err
-	}
-	committed := false
-	defer func() {
-		if committed {
-			return
-		}
-		if oldKeyErr == nil {
-			_ = os.WriteFile(keyPath, oldKey, 0o600)
-		} else {
-			_ = os.Remove(keyPath)
-		}
-	}()
-
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.Exec(`CREATE TABLE identity_new (public_key TEXT PRIMARY KEY, username TEXT NOT NULL DEFAULT 'anonymous', encrypted_private_key BLOB NOT NULL, nonce BLOB NOT NULL)`); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`INSERT INTO identity_new (public_key, username, encrypted_private_key, nonce) VALUES (?, ?, ?, ?)`, publicKey, username, ciphertext, nonce); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`DROP TABLE identity`); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`ALTER TABLE identity_new RENAME TO identity`); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	committed = true
-	return nil
-}
-
-func tableColumns(db *sql.DB, table string) (map[string]bool, error) {
-	rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	columns := map[string]bool{}
-	for rows.Next() {
-		var id, notNull, primaryKey int
-		var name, dataType string
-		var defaultValue any
-		if err := rows.Scan(&id, &name, &dataType, &notNull, &defaultValue, &primaryKey); err != nil {
-			return nil, err
-		}
-		columns[name] = true
-	}
-	return columns, rows.Err()
-}
-
-// CreateIdentity creates a random persistent Nostr keypair when none exists.
+// CreateIdentity creates and stores a new persistent Nostr keypair when no identity exists, generating the AES encryption key at keyPath if missing.
 func CreateIdentity(db *sql.DB, username, keyPath string) error {
 	var count int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM identity`).Scan(&count); err != nil {

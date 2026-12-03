@@ -1,3 +1,7 @@
+// File: shared/identity/identity_test.go
+// Description: Tests persistent Nostr identity storage and signing.
+// Author: Parth Naik
+
 package identity
 
 import (
@@ -158,31 +162,5 @@ func TestImportRejectsTamperedPublicKey(t *testing.T) {
 	}
 	if err := ImportIdentity(db, keyPath, backupPath); err == nil {
 		t.Fatal("tampered backup imported")
-	}
-}
-
-func TestMigrateRemovesLegacyIdentityAndPreservesUsername(t *testing.T) {
-	db, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.Exec(`CREATE TABLE identity (peer_id BLOB PRIMARY KEY, username TEXT NOT NULL, public_key BLOB NOT NULL, encrypted_private_key BLOB NOT NULL, nonce BLOB NOT NULL); INSERT INTO identity VALUES (x'01', 'Alice', x'02', x'03', x'04')`); err != nil {
-		t.Fatal(err)
-	}
-	keyPath := identityKeyPath(t)
-	if err := Migrate(db, keyPath); err != nil {
-		t.Fatal(err)
-	}
-	value, err := GetIdentity(db)
-	if err != nil || value.Username != "Alice" || len(value.PublicKey) != 64 {
-		t.Fatalf("migrated identity = %+v, %v", value, err)
-	}
-	columns, err := tableColumns(db, "identity")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if columns["peer_id"] || columns["encryption_key"] || columns["salt"] {
-		t.Fatalf("legacy columns remain: %+v", columns)
 	}
 }

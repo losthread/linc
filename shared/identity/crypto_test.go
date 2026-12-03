@@ -1,3 +1,7 @@
+// File: shared/identity/crypto_test.go
+// Description: Tests private key encryption and identity validation.
+// Author: Parth Naik
+
 package identity
 
 import (

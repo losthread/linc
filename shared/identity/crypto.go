@@ -1,3 +1,7 @@
+// File: shared/identity/crypto.go
+// Description: Encrypts, decrypts, and validates the local Nostr private key.
+// Author: Parth Naik
+
 package identity
 
 import (

@@ -2,7 +2,7 @@
 // Description: Stores and updates the user's local settings details.
 // Author: Parth Naik
 //
-// Package identity stores the user's local settings details.
+// Package settings stores and updates the user's local settings details.
 package settings
 
 import (

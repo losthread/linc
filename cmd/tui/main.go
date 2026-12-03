@@ -10,17 +10,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"linc/shared/identity"
 	"linc/tui"
 	_ "modernc.org/sqlite"
 )
-
-// isDuplicateColumn reports whether a migration column already exists.
-func isDuplicateColumn(err error) bool {
-	return strings.Contains(err.Error(), "duplicate column name")
-}
 
 // main opens the database, initializes identity, and starts the TUI.
 func main() {
@@ -29,15 +23,6 @@ func main() {
 		os.Exit(1)
 	}
 	dbPath := filepath.Join("data", "linc.db")
-	legacyDBPath := filepath.Join("data", "den.db")
-	if _, err := os.Stat(dbPath); os.IsNotExist(err) {
-		if _, err := os.Stat(legacyDBPath); err == nil {
-			if err := os.Rename(legacyDBPath, dbPath); err != nil {
-				fmt.Fprintln(os.Stderr, "database migration:", err)
-				os.Exit(1)
-			}
-		}
-	}
 	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "database:", err)
@@ -57,15 +42,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "database schema:", err)
 		os.Exit(1)
 	}
-	if _, err := db.Exec("ALTER TABLE settings ADD COLUMN notifications INTEGER NOT NULL DEFAULT 1 CHECK (notifications IN (0, 1))"); err != nil && !isDuplicateColumn(err) {
-		fmt.Fprintln(os.Stderr, "database migration:", err)
-		os.Exit(1)
-	}
 	keyPath := "data/identity.key"
-	if err := identity.Migrate(db, keyPath); err != nil {
-		fmt.Fprintln(os.Stderr, "database migration:", err)
-		os.Exit(1)
-	}
 	if err := identity.CreateIdentity(db, "anonymous", keyPath); err != nil {
 		fmt.Fprintln(os.Stderr, "database identity:", err)
 		os.Exit(1)
