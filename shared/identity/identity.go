@@ -23,7 +23,9 @@ type Identity struct {
 	PublicKey string `json:"nostr_public_key"`
 }
 
-type backup struct {
+// keyedIdentity is an Identity together with its encrypted private key and AES encryption key.
+// It is the serialized form written to and read from identity export files.
+type keyedIdentity struct {
 	Username            string `json:"username"`
 	PublicKey           string `json:"nostr_public_key"`
 	EncryptedPrivateKey []byte `json:"encrypted_nostr_private_key"`
@@ -80,10 +82,7 @@ func loadOrCreateEncryptionKey(keyPath string) ([]byte, bool, error) {
 	if !os.IsNotExist(err) {
 		return nil, false, err
 	}
-	key, err = generateAESKey()
-	if err != nil {
-		return nil, false, err
-	}
+	key = generateAESKey()
 	if err := os.MkdirAll(filepath.Dir(keyPath), 0o700); err != nil {
 		return nil, false, err
 	}
@@ -96,11 +95,10 @@ func loadOrCreateEncryptionKey(keyPath string) ([]byte, bool, error) {
 // GetIdentity returns the canonical Nostr public key and local username.
 func GetIdentity(db *sql.DB) (Identity, error) {
 	var identity Identity
-	err := db.QueryRow(`SELECT username, public_key FROM identity LIMIT 1`).Scan(&identity.Username, &identity.PublicKey)
-	if err == nil {
-		err = validatePublicKey(identity.PublicKey)
+	if err := db.QueryRow(`SELECT username, public_key FROM identity LIMIT 1`).Scan(&identity.Username, &identity.PublicKey); err != nil {
+		return identity, err
 	}
-	return identity, err
+	return identity, validatePublicKey(identity.PublicKey)
 }
 
 // UpdateUsername stores a local profile name without changing cryptographic identity.
@@ -192,7 +190,7 @@ func VerifyEvent(event nostr.Event) error {
 
 // ExportIdentity writes an owner-readable encrypted identity backup.
 func ExportIdentity(db *sql.DB, keyPath, backupPath string) error {
-	var value backup
+	var value keyedIdentity
 	if err := db.QueryRow(`SELECT username, public_key, encrypted_private_key, nonce FROM identity LIMIT 1`).Scan(&value.Username, &value.PublicKey, &value.EncryptedPrivateKey, &value.Nonce); err != nil {
 		return err
 	}
@@ -219,7 +217,7 @@ func ImportIdentity(db *sql.DB, keyPath, backupPath string) error {
 	if err != nil {
 		return err
 	}
-	var value backup
+	var value keyedIdentity
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
@@ -240,24 +238,29 @@ func ImportIdentity(db *sql.DB, keyPath, backupPath string) error {
 	if err := os.WriteFile(keyPath, value.EncryptionKey, 0o600); err != nil {
 		return err
 	}
-	tx, err := db.Begin()
-	if err == nil {
-		_, err = tx.Exec(`DELETE FROM identity`)
-	}
-	if err == nil {
-		_, err = tx.Exec(`INSERT INTO identity (public_key, username, encrypted_private_key, nonce) VALUES (?, ?, ?, ?)`, value.PublicKey, value.Username, value.EncryptedPrivateKey, value.Nonce)
-	}
-	if err == nil {
-		err = tx.Commit()
-	} else if tx != nil {
-		_ = tx.Rollback()
-	}
-	if err != nil {
+	if err := replaceIdentity(db, value); err != nil {
 		if oldKeyErr == nil {
 			_ = os.WriteFile(keyPath, oldKey, 0o600)
 		} else {
 			_ = os.Remove(keyPath)
 		}
+		return err
 	}
-	return err
+	return nil
+}
+
+// replaceIdentity swaps the stored identity for value in a single transaction.
+func replaceIdentity(db *sql.DB, value keyedIdentity) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM identity`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO identity (public_key, username, encrypted_private_key, nonce) VALUES (?, ?, ?, ?)`, value.PublicKey, value.Username, value.EncryptedPrivateKey, value.Nonce); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

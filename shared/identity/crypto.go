@@ -14,12 +14,17 @@ import (
 	"github.com/nbd-wtf/go-nostr"
 )
 
-func generateAESKey() ([]byte, error) {
+func generateAESKey() []byte {
 	key := make([]byte, 32)
-	if _, err := rand.Read(key); err != nil {
-		return nil, err
+	_, _ = rand.Read(key)
+	return key
+}
+
+func validatePrivateKey(privateKey string) error {
+	if _, err := nostr.GetPublicKey(privateKey); err != nil {
+		return fmt.Errorf("invalid Nostr private key: %w", err)
 	}
-	return key, nil
+	return nil
 }
 
 func encryptPrivateKey(key []byte, privateKey string) ([]byte, []byte, error) {
@@ -38,9 +43,7 @@ func encryptPrivateKey(key []byte, privateKey string) ([]byte, []byte, error) {
 		return nil, nil, err
 	}
 	nonce := make([]byte, aead.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, nil, err
-	}
+	_, _ = rand.Read(nonce)
 	return aead.Seal(nil, nonce, []byte(privateKey), nil), nonce, nil
 }
 
@@ -53,7 +56,10 @@ func decryptPrivateKey(key, nonce, ciphertext []byte) (string, error) {
 		return "", err
 	}
 	aead, err := cipher.NewGCM(block)
-	if err != nil || len(nonce) != aead.NonceSize() {
+	if err != nil {
+		return "", err
+	}
+	if len(nonce) != aead.NonceSize() {
 		return "", fmt.Errorf("identity has invalid nonce")
 	}
 	plaintext, err := aead.Open(nil, nonce, ciphertext, nil)
@@ -65,13 +71,6 @@ func decryptPrivateKey(key, nonce, ciphertext []byte) (string, error) {
 		return "", fmt.Errorf("identity private key cannot be decrypted")
 	}
 	return privateKey, nil
-}
-
-func validatePrivateKey(privateKey string) error {
-	if _, err := nostr.GetPublicKey(privateKey); err != nil {
-		return fmt.Errorf("invalid Nostr private key: %w", err)
-	}
-	return nil
 }
 
 func validatePublicKey(publicKey string) error {

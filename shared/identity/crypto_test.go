@@ -11,10 +11,7 @@ import (
 )
 
 func TestEncryptPrivateKeyRoundTrip(t *testing.T) {
-	key, err := generateAESKey()
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := generateAESKey()
 	privateKey := nostr.GeneratePrivateKey()
 	ciphertext, nonce, err := encryptPrivateKey(key, privateKey)
 	if err != nil {
@@ -35,10 +32,7 @@ func TestEncryptPrivateKeyRoundTrip(t *testing.T) {
 }
 
 func TestValidateEncryptedIdentityRejectsMismatchedPublicKey(t *testing.T) {
-	key, err := generateAESKey()
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := generateAESKey()
 	privateKey := nostr.GeneratePrivateKey()
 	ciphertext, nonce, err := encryptPrivateKey(key, privateKey)
 	if err != nil {
