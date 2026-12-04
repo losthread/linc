@@ -24,7 +24,7 @@ func identityTestDB(t *testing.T) *sql.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`CREATE TABLE identity (public_key TEXT PRIMARY KEY, username TEXT NOT NULL, encrypted_private_key BLOB NOT NULL, nonce BLOB NOT NULL)`); err != nil {
+	if _, err := db.Exec(`CREATE TABLE identity (nostr_public_key TEXT PRIMARY KEY, username TEXT NOT NULL, encrypted_private_key BLOB NOT NULL, nonce BLOB NOT NULL)`); err != nil {
 		db.Close()
 		t.Fatal(err)
 	}

@@ -59,7 +59,7 @@ func CreateIdentity(db *sql.DB, username, keyPath string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := db.Exec(`INSERT INTO identity (public_key, username, encrypted_private_key, nonce) VALUES (?, ?, ?, ?)`, publicKey, username, ciphertext, nonce); err != nil {
+	if _, err := db.Exec(`INSERT INTO identity (nostr_public_key, username, encrypted_private_key, nonce) VALUES (?, ?, ?, ?)`, publicKey, username, ciphertext, nonce); err != nil {
 		if created {
 			_ = os.Remove(keyPath)
 		}
@@ -95,7 +95,7 @@ func loadOrCreateEncryptionKey(keyPath string) ([]byte, bool, error) {
 // GetIdentity returns the canonical Nostr public key and local username.
 func GetIdentity(db *sql.DB) (Identity, error) {
 	var identity Identity
-	if err := db.QueryRow(`SELECT username, public_key FROM identity LIMIT 1`).Scan(&identity.Username, &identity.PublicKey); err != nil {
+	if err := db.QueryRow(`SELECT username, nostr_public_key FROM identity LIMIT 1`).Scan(&identity.Username, &identity.PublicKey); err != nil {
 		return identity, err
 	}
 	return identity, validatePublicKey(identity.PublicKey)
@@ -156,7 +156,7 @@ func SignEvent(db *sql.DB, keyPath string, event *nostr.Event) error {
 	}
 	var publicKey string
 	var ciphertext, nonce []byte
-	if err := db.QueryRow(`SELECT public_key, encrypted_private_key, nonce FROM identity LIMIT 1`).Scan(&publicKey, &ciphertext, &nonce); err != nil {
+	if err := db.QueryRow(`SELECT nostr_public_key, encrypted_private_key, nonce FROM identity LIMIT 1`).Scan(&publicKey, &ciphertext, &nonce); err != nil {
 		return err
 	}
 	key, err := os.ReadFile(keyPath)
@@ -191,7 +191,7 @@ func VerifyEvent(event nostr.Event) error {
 // ExportIdentity writes an owner-readable encrypted identity backup.
 func ExportIdentity(db *sql.DB, keyPath, backupPath string) error {
 	var value keyedIdentity
-	if err := db.QueryRow(`SELECT username, public_key, encrypted_private_key, nonce FROM identity LIMIT 1`).Scan(&value.Username, &value.PublicKey, &value.EncryptedPrivateKey, &value.Nonce); err != nil {
+	if err := db.QueryRow(`SELECT username, nostr_public_key, encrypted_private_key, nonce FROM identity LIMIT 1`).Scan(&value.Username, &value.PublicKey, &value.EncryptedPrivateKey, &value.Nonce); err != nil {
 		return err
 	}
 	var err error
@@ -259,7 +259,7 @@ func replaceIdentity(db *sql.DB, value keyedIdentity) error {
 	if _, err := tx.Exec(`DELETE FROM identity`); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`INSERT INTO identity (public_key, username, encrypted_private_key, nonce) VALUES (?, ?, ?, ?)`, value.PublicKey, value.Username, value.EncryptedPrivateKey, value.Nonce); err != nil {
+	if _, err := tx.Exec(`INSERT INTO identity (nostr_public_key, username, encrypted_private_key, nonce) VALUES (?, ?, ?, ?)`, value.PublicKey, value.Username, value.EncryptedPrivateKey, value.Nonce); err != nil {
 		return err
 	}
 	return tx.Commit()
